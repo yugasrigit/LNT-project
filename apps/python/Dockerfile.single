@@ -1,0 +1,8 @@
+# Baseline: full Python image, source copied before dependencies, runs as root.
+FROM python:3.13-trixie
+WORKDIR /app
+COPY . .
+RUN pip install -r requirements.txt
+EXPOSE 8080
+# One worker: tasks live in memory, so several processes would disagree.
+CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "1", "--threads", "8", "--no-control-socket", "app:app"]

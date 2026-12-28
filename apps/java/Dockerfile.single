@@ -1,0 +1,7 @@
+# Baseline: full JDK image ships to production, runs as root.
+FROM eclipse-temurin:25-jdk
+WORKDIR /app
+COPY . .
+RUN javac -d out src/*.java && jar --create --file app.jar --main-class TaskApi -C out .
+EXPOSE 8080
+CMD ["java", "-jar", "app.jar"]

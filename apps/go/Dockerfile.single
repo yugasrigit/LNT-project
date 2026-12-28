@@ -1,0 +1,7 @@
+# Baseline: full toolchain image, source copied first, runs as root.
+FROM golang:1.26-trixie
+WORKDIR /app
+COPY . .
+RUN go build -o /usr/local/bin/taskapi .
+EXPOSE 8080
+CMD ["taskapi"]
