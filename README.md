@@ -8,23 +8,12 @@ and deployed only if the signature verifies.
 
 ```mermaid
 flowchart LR
-  dev[git push] --> bench
-  subgraph bench[benchmark job]
-    b[build 6 images] --> m[size, time, start-up, load, recovery] --> s[Syft SBOM + Grype scan] --> c[cache study] --> r[charts and REPORT.md]
-  end
-  bench -->|main branch only| rel
-  subgraph rel[release job, per language]
-    p[build and push with cache] --> g{critical CVE with a fix?}
-    g -->|no| sig[Cosign keyless sign + SBOM attestation]
-  end
-  g -->|yes| stop1[stop]
-  sig --> reg[(ghcr.io)]
-  sig --> dep
-  subgraph dep[deploy job]
-    v{signature and attestation valid?} -->|yes| run[run container, API test]
-    v -->|no| stop2[refuse]
-  end
-  reg --> v
+  push[git push] --> bench[benchmark: build 6 images, test, SBOM, scan, cache study, report]
+  bench --> build[build and push 3 images with cache]
+  build --> sign[Cosign sign]
+  sign --> verify{signature valid?}
+  verify -->|yes| run[deploy and test]
+  verify -->|no| stop[refuse]
 ```
 
 ## API
@@ -33,7 +22,7 @@ flowchart LR
 |---|---|
 | `GET /health` | `200 {"status":"ok"}` |
 | `GET /api/tasks` | `200` list of tasks |
-| `POST /api/tasks` `{"title":"..."}` | `201` task; `400` if the title is missing or the body is invalid |
+| `POST /api/tasks` `{"title":"..."}` | `201` task; `400` if the title is missing or invalid |
 | `GET /api/tasks/{id}` | `200` task or `404` |
 | `DELETE /api/tasks/{id}` | `204` or `404` |
 
@@ -52,9 +41,9 @@ Data is held in memory and is lost on restart.
 [Grype](https://github.com/anchore/grype); Linux, because the crash test signals a container process):
 
 ```bash
-python3 scripts/benchmark.py            # add --skip-scan without Syft/Grype
-python3 scripts/cache_study.py          # uses a local cache directory
-pip install matplotlib && python3 scripts/report.py results
+python3 scripts/benchmark.py
+python3 scripts/cache_study.py
+pip install matplotlib && python3 scripts/report.py
 ```
 
 **One image by hand:**

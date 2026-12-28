@@ -2,89 +2,68 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ConcurrentSkipListMap;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Task REST API (Java, JDK built-in HTTP server). */
+/** Task REST API in Java. */
 public class TaskApi {
-    record Task(int id, String title, boolean done) {
-        String json() {
-            return "{\"id\":" + id + ",\"title\":" + quote(title) + ",\"done\":" + done + "}";
-        }
-    }
+    static final Map<Integer, String> tasks = new ConcurrentSkipListMap<>(); // id -> task as JSON
+    static int nextId = 1;
 
-    static final ConcurrentSkipListMap<Integer, Task> TASKS = new ConcurrentSkipListMap<>();
-    static final AtomicInteger NEXT_ID = new AtomicInteger(1);
-    static final Pattern ITEM = Pattern.compile("/api/tasks/(\\d{1,9})");
+    // Accepts a body like {"title":"some text"}
+    static final Pattern BODY = Pattern.compile(
+        "\\s*\\{\\s*\"title\"\\s*:\\s*\"((?:[^\"\\\\\\x00-\\x1f]|\\\\[\"\\\\/bfnrt]|\\\\u[0-9a-fA-F]{4})*+)\"\\s*}\\s*");
 
     public static void main(String[] args) throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0);
         server.createContext("/", TaskApi::handle);
-        server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
-        server.start();
+        server.start(); // handles one request at a time
     }
 
-    static void handle(HttpExchange ex) throws IOException {
-        try (ex) {
-            String method = ex.getRequestMethod();
-            String path = ex.getRequestURI().getPath();
-            Matcher item = ITEM.matcher(path);
-            if (path.equals("/health") && method.equals("GET")) {
-                send(ex, 200, "{\"status\":\"ok\"}");
-            } else if (path.equals("/api/tasks") && method.equals("GET")) {
-                List<String> out = new ArrayList<>();
-                TASKS.values().forEach(t -> out.add(t.json()));
-                send(ex, 200, "[" + String.join(",", out) + "]");
-            } else if (path.equals("/api/tasks") && method.equals("POST")) {
-                create(ex);
-            } else if (item.matches() && method.equals("GET")) {
-                Task t = TASKS.get(Integer.parseInt(item.group(1)));
-                if (t == null) send(ex, 404, "{\"error\":\"not found\"}");
-                else send(ex, 200, t.json());
-            } else if (item.matches() && method.equals("DELETE")) {
-                if (TASKS.remove(Integer.parseInt(item.group(1))) == null) {
-                    send(ex, 404, "{\"error\":\"not found\"}");
-                } else {
-                    ex.sendResponseHeaders(204, -1);
-                }
+    static void handle(HttpExchange request) throws IOException {
+        String method = request.getRequestMethod();
+        String path = request.getRequestURI().getPath();
+
+        if (method.equals("GET") && path.equals("/health")) {
+            send(request, 200, "{\"status\":\"ok\"}");
+        } else if (method.equals("GET") && path.equals("/api/tasks")) {
+            send(request, 200, "[" + String.join(",", tasks.values()) + "]");
+        } else if (method.equals("POST") && path.equals("/api/tasks")) {
+            addTask(request);
+        } else if (path.matches("/api/tasks/\\d{1,9}")) {
+            int id = Integer.parseInt(path.substring("/api/tasks/".length()));
+            if (method.equals("GET") && tasks.containsKey(id)) {
+                send(request, 200, tasks.get(id));
+            } else if (method.equals("DELETE") && tasks.remove(id) != null) {
+                send(request, 204, "");
             } else {
-                send(ex, 404, "{\"error\":\"not found\"}");
+                send(request, 404, "{\"error\":\"not found\"}");
             }
+        } else {
+            send(request, 404, "{\"error\":\"not found\"}");
         }
     }
 
-    static void create(HttpExchange ex) throws IOException {
-        byte[] raw = ex.getRequestBody().readNBytes(4097);
-        String title = raw.length > 4096 ? null : Json.title(new String(raw, StandardCharsets.UTF_8));
-        if (title == null || title.isBlank()) {
-            send(ex, 400, "{\"error\":\"title is required\"}");
+    static void addTask(HttpExchange request) throws IOException {
+        byte[] bytes = request.getRequestBody().readNBytes(4097);
+        Matcher body = BODY.matcher(new String(bytes, "UTF-8"));
+        if (bytes.length > 4096 || !body.matches() || body.group(1).isBlank()) {
+            send(request, 400, "{\"error\":\"title is required\"}");
             return;
         }
-        Task t = new Task(NEXT_ID.getAndIncrement(), title, false);
-        TASKS.put(t.id(), t);
-        send(ex, 201, t.json());
+        int id = nextId++;
+        String task = "{\"id\":" + id + ",\"title\":\"" + body.group(1) + "\"}";
+        tasks.put(id, task);
+        send(request, 201, task);
     }
 
-    static void send(HttpExchange ex, int code, String body) throws IOException {
-        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-        ex.getResponseHeaders().set("Content-Type", "application/json");
-        ex.sendResponseHeaders(code, bytes.length);
-        ex.getResponseBody().write(bytes);
-    }
-
-    static String quote(String s) {
-        StringBuilder b = new StringBuilder("\"");
-        for (char c : s.toCharArray()) {
-            if (c == '"' || c == '\\') b.append('\\').append(c);
-            else if (c < 0x20) b.append(String.format("\\u%04x", (int) c));
-            else b.append(c);
-        }
-        return b.append('"').toString();
+    static void send(HttpExchange request, int status, String text) throws IOException {
+        byte[] bytes = text.getBytes("UTF-8");
+        request.getResponseHeaders().set("Content-Type", "application/json");
+        request.sendResponseHeaders(status, status == 204 ? -1 : bytes.length);
+        if (status != 204) request.getResponseBody().write(bytes);
+        request.close();
     }
 }

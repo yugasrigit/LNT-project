@@ -1,118 +1,84 @@
-// Task REST API (Go, standard library only).
+// Task REST API in Go.
 package main
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
 	"log"
 	"net/http"
-	"os/signal"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
-	"time"
 )
 
 type Task struct {
 	ID    int    `json:"id"`
 	Title string `json:"title"`
-	Done  bool   `json:"done"`
 }
 
 var (
-	mu     sync.Mutex
+	lock   sync.Mutex
 	tasks  = map[int]Task{}
 	nextID = 1
 )
 
-func reply(w http.ResponseWriter, code int, v any) {
+func send(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(data)
 }
 
-func fail(w http.ResponseWriter, code int, msg string) {
-	reply(w, code, map[string]string{"error": msg})
+func health(w http.ResponseWriter, r *http.Request) {
+	send(w, 200, map[string]string{"status": "ok"})
 }
 
-func health(w http.ResponseWriter, _ *http.Request) {
-	reply(w, http.StatusOK, map[string]string{"status": "ok"})
-}
-
-func list(w http.ResponseWriter, _ *http.Request) {
-	mu.Lock()
-	out := make([]Task, 0, len(tasks))
-	for _, t := range tasks {
-		out = append(out, t)
+func listTasks(w http.ResponseWriter, r *http.Request) {
+	lock.Lock()
+	defer lock.Unlock()
+	list := []Task{}
+	for _, task := range tasks {
+		list = append(list, task)
 	}
-	mu.Unlock()
-	slices.SortFunc(out, func(a, b Task) int { return a.ID - b.ID })
-	reply(w, http.StatusOK, out)
+	slices.SortFunc(list, func(a, b Task) int { return a.ID - b.ID })
+	send(w, 200, list)
 }
 
-func create(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Title string `json:"title"`
-	}
-	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in)
-	if err != nil || strings.TrimSpace(in.Title) == "" {
-		fail(w, http.StatusBadRequest, "title is required")
+func addTask(w http.ResponseWriter, r *http.Request) {
+	var task Task
+	body := http.MaxBytesReader(w, r.Body, 4096)
+	if json.NewDecoder(body).Decode(&task) != nil || strings.TrimSpace(task.Title) == "" {
+		send(w, 400, map[string]string{"error": "title is required"})
 		return
 	}
-	mu.Lock()
-	t := Task{ID: nextID, Title: in.Title}
-	tasks[t.ID] = t
+	lock.Lock()
+	defer lock.Unlock()
+	task.ID = nextID
+	tasks[nextID] = task
 	nextID++
-	mu.Unlock()
-	reply(w, http.StatusCreated, t)
+	send(w, 201, task)
 }
 
-func get(w http.ResponseWriter, r *http.Request) {
+// oneTask handles both GET and DELETE for /api/tasks/{id}.
+func oneTask(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(r.PathValue("id"))
-	mu.Lock()
-	t, ok := tasks[id]
-	mu.Unlock()
-	if !ok {
-		fail(w, http.StatusNotFound, "not found")
-		return
+	lock.Lock()
+	defer lock.Unlock()
+	task, found := tasks[id]
+	if !found {
+		send(w, 404, map[string]string{"error": "not found"})
+	} else if r.Method == "DELETE" {
+		delete(tasks, id)
+		w.WriteHeader(204)
+	} else {
+		send(w, 200, task)
 	}
-	reply(w, http.StatusOK, t)
-}
-
-func remove(w http.ResponseWriter, r *http.Request) {
-	id, _ := strconv.Atoi(r.PathValue("id"))
-	mu.Lock()
-	_, ok := tasks[id]
-	delete(tasks, id)
-	mu.Unlock()
-	if !ok {
-		fail(w, http.StatusNotFound, "not found")
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
 }
 
 func main() {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", health)
-	mux.HandleFunc("GET /api/tasks", list)
-	mux.HandleFunc("POST /api/tasks", create)
-	mux.HandleFunc("GET /api/tasks/{id}", get)
-	mux.HandleFunc("DELETE /api/tasks/{id}", remove)
-
-	srv := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-	go func() {
-		<-ctx.Done()
-		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = srv.Shutdown(c)
-	}()
-	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-		log.Fatal(err)
-	}
+	http.HandleFunc("GET /health", health)
+	http.HandleFunc("GET /api/tasks", listTasks)
+	http.HandleFunc("POST /api/tasks", addTask)
+	http.HandleFunc("GET /api/tasks/{id}", oneTask)
+	http.HandleFunc("DELETE /api/tasks/{id}", oneTask)
+	log.Fatal(http.ListenAndServe(":8080", nil))
 }

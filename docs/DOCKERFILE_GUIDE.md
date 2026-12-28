@@ -10,7 +10,7 @@ Each rule points to a file in this project where it is applied.
    install dependencies before copying source. A changed layer rebuilds everything after it.
 4. **Add a `.dockerignore`.** Ignore everything, then allow what the build needs. This keeps
    `.git`, secrets and local output out of the image and the cache.
-5. **Run as a non-root user.** `USER nonroot`.
+5. **Run as a non-root user.** The distroless `:nonroot` images do this.
 6. **Use exec-form `ENTRYPOINT`/`CMD`.** `["/taskapi"]` makes the server process 1, so it
    receives stop signals.
 7. **Match runtime versions across stages.** Python packages built for 3.13 must run on 3.13.
@@ -20,7 +20,7 @@ Each rule points to a file in this project where it is applied.
    pin `image:tag@sha256:...` and let a bot propose updates.
 10. **Rebuild and rescan regularly.** An image with no findings today can have some next month.
 11. **Cache in CI with `mode=max`**, so layers from the build stage are cached too.
-12. **Ship an SBOM and a signature, and verify both before deploying.**
+12. **Make an SBOM, sign the image, and verify the signature before deploying.**
 
 ## Common mistakes
 - `COPY . .` before installing dependencies.

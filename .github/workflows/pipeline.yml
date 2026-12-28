@@ -1,0 +1,80 @@
+name: pipeline
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        id: syft
+      - uses: anchore/scan-action/download-grype@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        id: grype
+      - name: Measure the six images
+        env:
+          SYFT: ${{ steps.syft.outputs.cmd }}
+          GRYPE: ${{ steps.grype.outputs.cmd }}
+        run: python3 scripts/benchmark.py
+      - name: Measure the build cache
+        run: python3 scripts/cache_study.py
+      - name: Make the report
+        run: |
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install -q matplotlib
+          /tmp/venv/bin/python scripts/report.py
+          cat results/REPORT.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-results
+          path: results/
+
+  sign-and-deploy:
+    needs: benchmark
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write   # push images
+      id-token: write   # sign without a private key
+    strategy:
+      matrix:
+        lang: [go, python, java]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set the image name (must be lowercase)
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}/taskapi-${{ matrix.lang }}" >> "$GITHUB_ENV"
+      - name: Build and push, using the CI cache
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/${{ matrix.lang }}
+          push: true
+          tags: ${{ env.IMAGE }}:latest
+          cache-from: type=gha,scope=${{ matrix.lang }}
+          cache-to: type=gha,scope=${{ matrix.lang }},mode=max
+      - name: Sign the image
+        run: cosign sign --yes "$IMAGE@${{ steps.build.outputs.digest }}"
+      - name: Deploy the signed image and test it
+        run: |
+          bash scripts/deploy.sh "$IMAGE@${{ steps.build.outputs.digest }}"
+          sleep 5
+          python3 tests/contract.py
+          docker rm -f taskapi
+      - name: Check that an unsigned image is refused
+        run: |
+          printf 'FROM %s\nLABEL unsigned=yes\n' "$IMAGE@${{ steps.build.outputs.digest }}" |
+            docker buildx build --push -t "$IMAGE:unsigned" --metadata-file unsigned.json -
+          if bash scripts/deploy.sh "$IMAGE@$(jq -r '."containerimage.digest"' unsigned.json)"; then
+            echo "Unsigned image was deployed"
+            exit 1
+          fi
