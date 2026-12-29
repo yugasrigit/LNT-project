@@ -18,7 +18,7 @@ See `apps/go/Dockerfile.single` and `apps/go/Dockerfile`.
 
 ## 2. Pick the smallest runtime that works
 A static Go program needs no operating-system tools (`distroless/static`). Python and Java need
-their runtimes, so their images stay larger.
+their runtimes, so their images stay larger. Python uses a slim image. Java uses a jlink runtime on Ubuntu.
 
 ## 3. Order layers from rarely changed to often changed
 Docker reuses a layer until something before it changes. Copy `requirements.txt` and install
@@ -28,7 +28,7 @@ packages before copying code. In Go, compile the libraries before copying the so
 Ignore everything, then allow only what the build needs. Secrets and junk stay out.
 
 ## 5. Do not run as root
-The distroless `:nonroot` images run as an ordinary user.
+Go uses the distroless `:nonroot` image. The Python and Java multi-stage images set `USER 65532:65532` explicitly.
 
 ## 6. Use the exec form of `CMD`
 `["/taskapi"]` lets the program receive stop signals directly.

@@ -3,4 +3,4 @@ FROM python:3.13-trixie
 WORKDIR /app
 COPY . .
 RUN pip install -r requirements.txt
-CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--threads", "8", "--no-control-socket", "app:app"]
+CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--preload", "--threads", "8", "--no-control-socket", "--worker-tmp-dir", "/dev/shm", "app:app"]

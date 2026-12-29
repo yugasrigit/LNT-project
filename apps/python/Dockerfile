@@ -14,4 +14,4 @@ COPY --from=build /app ./
 ENV PYTHONPATH=/app/deps
 USER 65532:65532
 ENTRYPOINT ["python", "-m", "gunicorn"]
-CMD ["--bind", "0.0.0.0:8080", "--preload", "--no-control-socket", "--worker-tmp-dir", "/dev/shm", "app:app"]
+CMD ["--bind", "0.0.0.0:8080", "--preload", "--threads", "8", "--no-control-socket", "--worker-tmp-dir", "/dev/shm", "app:app"]
