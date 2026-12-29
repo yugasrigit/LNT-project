@@ -1,6 +1,7 @@
 """Measure all six images and save results/results.json."""
 import json
 import os
+from statistics import median
 import subprocess
 import sys
 import time
@@ -35,6 +36,16 @@ def wait_until_up():
     sys.exit("app did not start")
 
 
+def startup_sample(image):
+    start = time.perf_counter()
+    run("docker", "run", "-d", "--name", "startup-bench", "-p", "8080:8080", image)
+    try:
+        wait_until_up()
+        return time.perf_counter() - start
+    finally:
+        run("docker", "rm", "-f", "startup-bench")
+
+
 def measure(lang, kind):
     folder = f"apps/{lang}"
     dockerfile = f"{folder}/Dockerfile" + (".single" if kind == "single" else "")
@@ -44,10 +55,9 @@ def measure(lang, kind):
     build_time = seconds(*build, "--no-cache")
     size = int(run("docker", "image", "inspect", "-f", "{{.Size}}", image)) / 1e6
 
-    start = time.time()
+    startup = round(median(startup_sample(image) for _ in range(5)), 2)
     run("docker", "run", "-d", "--name", "bench", "--restart", "always", "-p", "8080:8080", image)
     wait_until_up()
-    startup = round(time.time() - start, 2)
     check(URL)  # functional test
 
     start = time.time()  # load test: 1000 requests, 20 at a time
