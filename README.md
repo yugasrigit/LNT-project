@@ -12,7 +12,7 @@ flowchart LR
   bench --> build[build and push 3 images with cache]
   build --> sign[Cosign sign]
   sign --> verify{signature valid?}
-  verify -->|yes| run[deploy and test]
+  verify -->|yes| run[deploy, test and monitor]
   verify -->|no| stop[refuse]
 ```
 
@@ -75,3 +75,14 @@ cosign verify \
 
 Keyless signing writes the workflow identity (including the repository name) to Sigstore's
 public transparency log, even when the repository is private.
+
+## Monitoring
+
+`scripts/monitor.py` checks a running container every 2 seconds and records health, response time,
+CPU, memory and restart count in `monitoring.csv`. It fails if a health check fails.
+Docker restarts the deployed container if the app crashes.
+
+```bash
+docker run -d --name taskapi --restart on-failure -p 8080:8080 taskapi-go
+python3 scripts/monitor.py taskapi 30
+```

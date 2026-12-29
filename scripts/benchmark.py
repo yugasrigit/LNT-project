@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, "tests")
 from contract import call, check  # noqa: E402
+from monitor import usage  # noqa: E402
 
 URL = "http://127.0.0.1:8080"
 SYFT = os.environ.get("SYFT", "syft")
@@ -53,6 +54,7 @@ def measure(lang, kind):
     with ThreadPoolExecutor(20) as pool:
         list(pool.map(lambda _: call(URL + "/health", "GET"), range(1000)))
     requests_per_second = round(1000 / (time.time() - start))
+    memory = usage("bench")[1]  # memory in use after the load test
 
     time.sleep(11)  # Docker only auto-restarts containers that ran for 10 seconds
     pid = run("docker", "inspect", "-f", "{{.State.Pid}}", "bench")
@@ -70,7 +72,7 @@ def measure(lang, kind):
     serious = [m for m in found if m["vulnerability"]["severity"] in ("Critical", "High")]
 
     return {"image": f"{lang}-{kind}", "size_mb": round(size, 1), "build_s": build_time,
-            "startup_s": startup, "requests_per_s": requests_per_second, "recovery_s": recovery,
+            "startup_s": startup, "requests_per_s": requests_per_second, "recovery_s": recovery, "memory_mb": memory,
             "vulnerabilities": len(found), "critical_or_high": len(serious)}
 
 

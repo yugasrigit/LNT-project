@@ -69,7 +69,16 @@ jobs:
           bash scripts/deploy.sh "$IMAGE@${{ steps.build.outputs.digest }}"
           sleep 5
           python3 tests/contract.py
+      - name: Monitor the running container
+        shell: bash
+        run: |
+          python3 scripts/monitor.py taskapi 10 | tee monitoring.txt
+          { echo "### Monitoring: ${{ matrix.lang }}"; echo '```'; cat monitoring.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           docker rm -f taskapi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: monitoring-${{ matrix.lang }}
+          path: monitoring.csv
       - name: Check that an unsigned image is refused
         run: |
           printf 'FROM %s\nLABEL unsigned=yes\n' "$IMAGE@${{ steps.build.outputs.digest }}" |

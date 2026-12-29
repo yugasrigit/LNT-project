@@ -1,28 +1,51 @@
 # Dockerfile best-practice guide
 
-Each rule points to a file in this project where it is applied.
+> Draft written with AI help. The project brief asks for a guide written by the students:
+> rewrite it in your own words before submitting.
 
-1. **Separate build and runtime stages.** Compilers and package managers are needed to build,
-   not to run. Copy only the output into the last stage. (`apps/go/Dockerfile`)
-2. **Choose the smallest runtime that works.** Static Go binary: `distroless/static`. Java and
-   Python need their runtimes: the matching distroless image.
-3. **Order layers from least to most often changed.** Copy `requirements.txt` or `go.mod` and
-   install dependencies before copying source. A changed layer rebuilds everything after it.
-4. **Add a `.dockerignore`.** Ignore everything, then allow what the build needs. This keeps
-   `.git`, secrets and local output out of the image and the cache.
-5. **Run as a non-root user.** The distroless `:nonroot` images do this.
-6. **Use exec-form `ENTRYPOINT`/`CMD`.** `["/taskapi"]` makes the server process 1, so it
-   receives stop signals.
-7. **Match runtime versions across stages.** Python packages built for 3.13 must run on 3.13.
-8. **Keep secrets out of images.** Not in `ENV`, `ARG` or `COPY`; use BuildKit
-   `RUN --mount=type=secret`.
-9. **Pin base images.** This project uses version tags so it stays readable. For production,
-   pin `image:tag@sha256:...` and let a bot propose updates.
-10. **Rebuild and rescan regularly.** An image with no findings today can have some next month.
-11. **Cache in CI with `mode=max`**, so layers from the build stage are cached too.
-12. **Make an SBOM, sign the image, and verify the signature before deploying.**
+Numbers below are from pipeline run 1 (28 December 2026).
 
-## Common mistakes
-- `COPY . .` before installing dependencies.
-- Deleting files in a later `RUN`: they still take space in the earlier layer.
-- Assuming smaller means safe. Scan the result.
+## 1. Use multi-stage builds
+Build in one image, run in another, and copy across only the result.
+
+| Language | Single-stage | Multi-stage |
+|---|---|---|
+| Go | 973.6 MB | 8.5 MB |
+| Python | 1130.4 MB | 66.7 MB |
+| Java | 415.5 MB | 226.6 MB |
+
+See `apps/go/Dockerfile.single` and `apps/go/Dockerfile`.
+
+## 2. Pick the smallest runtime that works
+A static Go program needs no operating-system tools (`distroless/static`). Python and Java need
+their runtimes, so their images stay larger.
+
+## 3. Order layers from rarely changed to often changed
+Docker reuses a layer until something before it changes. Copy `requirements.txt` and install
+packages before copying code. In Go, compile the libraries before copying the source.
+
+## 4. Add a `.dockerignore`
+Ignore everything, then allow only what the build needs. Secrets and junk stay out.
+
+## 5. Do not run as root
+The distroless `:nonroot` images run as an ordinary user.
+
+## 6. Use the exec form of `CMD`
+`["/taskapi"]` lets the program receive stop signals directly.
+
+## 7. Match versions between stages
+Python packages installed with 3.13 must run on 3.13.
+
+## 8. Never put secrets in an image
+Not in `ENV`, `ARG` or `COPY`.
+
+## 9. Scan, and do not assume small means safe
+Total vulnerabilities fell (Go 1406 to 0, Python 2612 to 291, Java 273 to 66), but Java's
+critical or high count rose from 10 to 21.
+
+## 10. Sign and verify
+Sign images in CI and deploy by digest only after the signature verifies.
+
+## 11. Pin versions
+This project pins CI actions to commits and base images to version tags. For production, pin
+base images by digest too.

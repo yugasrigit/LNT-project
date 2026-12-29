@@ -16,9 +16,25 @@ lines = ["# Benchmark report", "", "| image | " + " | ".join(metrics) + " |",
 for r in results:
     lines.append(f"| {r['image']} | " + " | ".join(str(r[m]) for m in metrics) + " |")
 
-lines += ["", "| language | build without cache (s) | build with cache (s) |", "|---|---|---|"]
+lines += ["", "## Build cache", "",
+          "| language | no cache (s) | cached, no change (s) | cached, code changed (s) |", "|---|---|---|---|"]
 for lang, c in cache.items():
-    lines.append(f"| {lang} | {c['no_cache_s']} | {c['cached_s']} |")
+    lines.append(f"| {lang} | {c['no_cache_s']} | {c['cached_unchanged_s']} | {c['cached_after_change_s']} |")
+
+plt.figure(figsize=(8, 4))
+kinds = [("no_cache_s", "no cache"), ("cached_unchanged_s", "cached, no change"),
+         ("cached_after_change_s", "cached, code changed")]
+for i, (key, label) in enumerate(kinds):
+    plt.bar_label(plt.bar([x + (i - 1) * 0.27 for x in range(len(cache))],
+                          [c[key] for c in cache.values()], 0.26, label=label), fontsize=8)
+plt.xticks(range(len(cache)), list(cache))
+plt.title("Build time in seconds")
+plt.margins(y=0.25)
+plt.legend()
+plt.tight_layout()
+plt.savefig("results/cache.png")
+plt.close()
+lines += ["", "![build cache](cache.png)"]
 
 for metric in metrics:
     plt.figure(figsize=(8, 4))

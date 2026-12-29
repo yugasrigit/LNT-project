@@ -1,4 +1,4 @@
-"""Compare a build on an empty builder without and with a saved cache."""
+"""Time builds on an empty builder: no cache, cache with no change, cache after a code change."""
 import json
 import os
 import subprocess
@@ -25,11 +25,13 @@ for lang in ("go", "python", "java"):
     folder, cache = f"apps/{lang}", f"/tmp/cache-{lang}"
     without = build(folder)
     build(folder, "--cache-to", f"type=local,dest={cache},mode=max")  # save the cache
+    saved = ("--cache-from", f"type=local,src={cache}")
+    unchanged = build(folder, *saved)  # for example, a commit that did not touch this app
     source, comment = SOURCES[lang]
     with open(f"{folder}/{source}", "a") as file:
         file.write(f"\n{comment} a small code change\n")
-    with_cache = build(folder, "--cache-from", f"type=local,src={cache}")
-    results[lang] = {"no_cache_s": without, "cached_s": with_cache}
+    changed = build(folder, *saved)
+    results[lang] = {"no_cache_s": without, "cached_unchanged_s": unchanged, "cached_after_change_s": changed}
     print(lang, results[lang], flush=True)
 
 os.makedirs("results", exist_ok=True)

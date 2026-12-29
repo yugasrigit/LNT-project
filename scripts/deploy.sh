@@ -9,5 +9,5 @@ if ! cosign verify "$1" \
   exit 1
 fi
 
-docker run -d --name taskapi -p 8080:8080 "$1"
+docker run -d --name taskapi --restart on-failure -p 8080:8080 "$1"
 echo "DEPLOYED: $1"

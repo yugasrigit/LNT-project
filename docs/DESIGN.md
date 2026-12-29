@@ -18,7 +18,9 @@ Large, unverified container images slow down deployments and carry security risk
 - Start-up: from `docker run` to the first reply from `/health`.
 - Load test: 1000 requests, 20 at a time.
 - Failure test: the app process is killed and the restart is timed.
-- Cache: a new builder each time; a build without cache against a build with a saved cache after a small code change.
+- Cache: a new builder each time, in three cases: no cache, saved cache with no change, saved cache after a small code change.
+- Monitoring: after deployment, 10 samples of health, response time, CPU, memory and restarts.
+- The Go Dockerfile compiles the libraries it uses in a separate layer, so a code change does not repeat that work.
 
 Each value is a single measurement, so small differences may be noise.
 
