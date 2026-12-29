@@ -22,7 +22,8 @@ def list_tasks():
 @app.post("/api/tasks")
 def add_task():
     data = request.get_json(force=True, silent=True)
-    title = data.get("title") if isinstance(data, dict) else None
+    # The body must be exactly {"title": "some text"}.
+    title = data.get("title") if isinstance(data, dict) and len(data) == 1 else None
     if not isinstance(title, str) or not title.strip():
         return {"error": "title is required"}, 400
     task_id = next(ids)

@@ -23,7 +23,8 @@ def check(base):
     one = f"{base}/api/tasks/{task['id']}"
     assert task in json.loads(call(base + "/api/tasks", "GET")[1])
     assert json.loads(call(one, "GET")[1]) == task
-    for bad in (b"hello", b"{}", b'{"title":""}', b'{"title":5}'):
+    for bad in (b"hello", b"{}", b'{"title":""}', b'{"title":5}', b'{"title":"  "}', b'{"title":"\\n\\t"}',
+                b'{"title":"a","extra":1}', b'{"Title":"a"}', b'{"title":"a"}junk'):
         assert call(base + "/api/tasks", "POST", bad)[0] == 400, bad
     assert call(one, "DELETE")[0] == 204
     assert call(one, "GET")[0] == 404

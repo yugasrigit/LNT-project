@@ -3,6 +3,7 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"log"
 	"net/http"
 	"slices"
@@ -44,15 +45,18 @@ func listTasks(w http.ResponseWriter, r *http.Request) {
 }
 
 func addTask(w http.ResponseWriter, r *http.Request) {
-	var task Task
-	body := http.MaxBytesReader(w, r.Body, 4096)
-	if json.NewDecoder(body).Decode(&task) != nil || strings.TrimSpace(task.Title) == "" {
+	// The body must be exactly {"title": "some text"}.
+	var body map[string]any
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+	ok := err == nil && json.Unmarshal(data, &body) == nil && len(body) == 1
+	title, _ := body["title"].(string)
+	if !ok || strings.TrimSpace(title) == "" {
 		send(w, 400, map[string]string{"error": "title is required"})
 		return
 	}
 	lock.Lock()
 	defer lock.Unlock()
-	task.ID = nextID
+	task := Task{ID: nextID, Title: title}
 	tasks[nextID] = task
 	nextID++
 	send(w, 201, task)

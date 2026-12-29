@@ -49,7 +49,7 @@ public class TaskApi {
     static void addTask(HttpExchange request) throws IOException {
         byte[] bytes = request.getRequestBody().readNBytes(4097);
         Matcher body = BODY.matcher(new String(bytes, "UTF-8"));
-        if (bytes.length > 4096 || !body.matches() || body.group(1).isBlank()) {
+        if (bytes.length > 4096 || !body.matches() || body.group(1).replaceAll("\\\\[bfnrt]", "").isBlank()) {
             send(request, 400, "{\"error\":\"title is required\"}");
             return;
         }
