@@ -1,8 +1,3 @@
-"""Watch a running container: health, response time, CPU, memory and restarts.
-
-Usage: python3 scripts/monitor.py CONTAINER [SAMPLES]
-Saves monitoring.csv and exits with an error if any health check failed.
-"""
 import csv
 import subprocess
 import sys
@@ -17,9 +12,8 @@ def docker(*command):
 
 
 def usage(container):
-    """Return (CPU percent, memory in MB)."""
     cpu, memory = docker("stats", "--no-stream", "--format", "{{.CPUPerc}};{{.MemUsage}}", container).split(";")
-    used = memory.split("/")[0].strip()  # for example 12.5MiB
+    used = memory.split("/")[0].strip()
     for unit, factor in (("GiB", 1024), ("MiB", 1), ("KiB", 1 / 1024), ("B", 1 / 1048576)):
         if used.endswith(unit):
             return float(cpu.rstrip("%")), round(float(used[: -len(unit)]) * factor, 1)
@@ -27,7 +21,6 @@ def usage(container):
 
 
 def health():
-    """Return (is healthy, response time in ms)."""
     start = time.time()
     try:
         with urllib.request.urlopen(URL, timeout=2) as reply:

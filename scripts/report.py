@@ -1,10 +1,9 @@
-"""Make a table and charts from the results."""
 import json
 
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
 results = json.load(open("results/results.json"))
 cache = json.load(open("results/cache.json"))

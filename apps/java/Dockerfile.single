@@ -1,4 +1,3 @@
-# Before: one stage, ships the whole JDK.
 FROM eclipse-temurin:25-jdk
 WORKDIR /app
 COPY . .

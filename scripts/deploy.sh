@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Run an image only if our pipeline signed it. Usage: deploy.sh image@sha256:...
 set -e
 
 if ! cosign verify "$1" \

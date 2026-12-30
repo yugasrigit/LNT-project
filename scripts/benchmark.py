@@ -1,4 +1,3 @@
-"""Measure all six images and save results/results.json."""
 import json
 import os
 from statistics import median
@@ -8,8 +7,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, "tests")
-from contract import call, check  # noqa: E402
-from monitor import usage  # noqa: E402
+from contract import call, check
+from monitor import usage
 
 URL = "http://127.0.0.1:8080"
 SYFT = os.environ.get("SYFT", "syft")
@@ -51,24 +50,24 @@ def measure(lang, kind):
     dockerfile = f"{folder}/Dockerfile" + (".single" if kind == "single" else "")
     image = f"taskapi-{lang}:{kind}"
     build = ("docker", "build", "-f", dockerfile, "-t", image, folder)
-    run(*build)  # first build downloads the base images, so it is not timed
+    run(*build)
     build_time = seconds(*build, "--no-cache")
     size = int(run("docker", "image", "inspect", "-f", "{{.Size}}", image)) / 1e6
 
     startup = round(median(startup_sample(image) for _ in range(5)), 2)
     run("docker", "run", "-d", "--name", "bench", "--restart", "always", "-p", "8080:8080", image)
     wait_until_up()
-    check(URL)  # functional test
+    check(URL)
 
-    start = time.time()  # load test: 1000 requests, 20 at a time
+    start = time.time()
     with ThreadPoolExecutor(20) as pool:
         list(pool.map(lambda _: call(URL + "/health", "GET"), range(1000)))
     requests_per_second = round(1000 / (time.time() - start))
-    memory = usage("bench")[1]  # memory in use after the load test
+    memory = usage("bench")[1]
 
-    time.sleep(11)  # Docker only auto-restarts containers that ran for 10 seconds
+    time.sleep(11)
     pid = run("docker", "inspect", "-f", "{{.State.Pid}}", "bench")
-    start = time.time()  # failure test: kill the app and time the recovery
+    start = time.time()
     run("sudo", "kill", "-9", pid)
     while run("docker", "inspect", "-f", "{{.State.Pid}}", "bench") in (pid, "0"):
         time.sleep(0.02)

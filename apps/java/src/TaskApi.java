@@ -7,19 +7,17 @@ import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Task REST API in Java. */
 public class TaskApi {
-    static final Map<Integer, String> tasks = new ConcurrentSkipListMap<>(); // id -> task as JSON
+    static final Map<Integer, String> tasks = new ConcurrentSkipListMap<>();
     static int nextId = 1;
 
-    // Accepts a body like {"title":"some text"}
     static final Pattern BODY = Pattern.compile(
         "\\s*\\{\\s*\"title\"\\s*:\\s*\"((?:[^\"\\\\\\x00-\\x1f]|\\\\[\"\\\\/bfnrt]|\\\\u[0-9a-fA-F]{4})*+)\"\\s*}\\s*");
 
     public static void main(String[] args) throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0);
         server.createContext("/", TaskApi::handle);
-        server.start(); // handles one request at a time
+        server.start();
     }
 
     static void handle(HttpExchange request) throws IOException {

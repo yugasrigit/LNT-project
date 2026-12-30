@@ -1,4 +1,3 @@
-"""The same API test for all three apps. Usage: python3 contract.py [url]"""
 import json
 import sys
 import urllib.error

@@ -1,4 +1,3 @@
-"""Time builds on an empty builder: no cache, cache with no change, cache after a code change."""
 import json
 import os
 from pathlib import Path
@@ -14,7 +13,6 @@ def run(*command):
 
 
 def build(folder, *options):
-    """Build on a brand-new builder, like a fresh CI machine, and return the seconds."""
     builder = "study-" + uuid.uuid4().hex[:12]
     run("docker", "buildx", "create", "--name", builder, "--driver", "docker-container", "--bootstrap")
     try:

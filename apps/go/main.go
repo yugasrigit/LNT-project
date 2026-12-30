@@ -1,4 +1,3 @@
-// Task REST API in Go.
 package main
 
 import (
@@ -45,7 +44,6 @@ func listTasks(w http.ResponseWriter, r *http.Request) {
 }
 
 func addTask(w http.ResponseWriter, r *http.Request) {
-	// The body must be exactly {"title": "some text"}.
 	var body map[string]any
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
 	ok := err == nil && json.Unmarshal(data, &body) == nil && len(body) == 1
@@ -62,7 +60,6 @@ func addTask(w http.ResponseWriter, r *http.Request) {
 	send(w, 201, task)
 }
 
-// oneTask handles both GET and DELETE for /api/tasks/{id}.
 func oneTask(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(r.PathValue("id"))
 	lock.Lock()

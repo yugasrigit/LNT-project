@@ -1,13 +1,10 @@
-# Stage 1: install packages
 FROM python:3.13-slim-trixie AS build
 WORKDIR /app
-# Copy the package list first so this layer is cached.
 COPY requirements.txt ./
 RUN pip install --no-cache-dir --target=deps -r requirements.txt
 COPY app.py ./
 RUN python -m compileall -q /app
 
-# Stage 2: run
 FROM python:3.13-slim-trixie
 WORKDIR /app
 COPY --from=build /app ./
